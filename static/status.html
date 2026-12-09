@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrightSide Streams Status</title>
+<meta name="description" content="Is BrightSide Streams working right now? The studio, the editor, live shows, uploads, exports, streaming and email, checked every 5 minutes.">
+<!-- THE PUBLIC STATUS PAGE (9 Dec 2026, statusRoutes.mjs). One file, two homes: /status on our site, and the GitHub
+     Pages copy the independent monitor publishes (status-monitor/monitor.mjs copies this file as index.html). Both draw
+     ./status.json, statusBook.mjs publicView: components, current state, 90 day bars and incidents in plain words, with no
+     host and no error in it. English and Spanish (?lang=es, or the browser's language). No emoji. Self-contained: no
+     font, no image and no script from anywhere else, so the Pages copy stands alone when our server is down. -->
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --gold:#F4A623; --gold2:#FFD166; --deep:#B8860B; --ink:#2B2344; --mut:#6B6480; --dim:#9A8C6E;
+  --line:rgba(43,35,68,.10); --card:rgba(255,255,255,.78);
+  --up:#2FB872; --deg:#E9A21B; --down:#E5484D; --none:rgba(43,35,68,.12);
+}
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; color:var(--ink); min-height:100vh;
+  background:
+    radial-gradient(1100px 520px at 12% -10%, rgba(255,209,102,.55), transparent 62%),
+    radial-gradient(900px 500px at 100% 0%, rgba(244,166,35,.28), transparent 60%),
+    linear-gradient(180deg, #FFF8EA 0%, #FFFDF7 45%, #FFF4E0 100%);
+  -webkit-font-smoothing:antialiased; padding:28px 16px 64px; }
+.wrap { max-width:860px; margin:0 auto; }
+header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:26px; }
+.brand { display:flex; align-items:center; gap:12px; text-decoration:none; color:var(--ink); }
+.brand svg { width:42px; height:42px; flex:0 0 auto; filter:drop-shadow(0 4px 10px rgba(184,134,11,.25)); }
+.brand b { display:block; font-size:18px; font-weight:900; letter-spacing:-.3px; }
+.brand span { display:block; font-size:12px; font-weight:800; letter-spacing:1.4px; text-transform:uppercase; color:var(--deep); }
+.lang { display:flex; gap:4px; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:3px; }
+.lang a { font-size:12px; font-weight:800; color:var(--mut); text-decoration:none; padding:5px 11px; border-radius:999px; }
+.lang a.on { background:linear-gradient(100deg,var(--gold2),var(--gold)); color:#231a06; }
+.hero { border-radius:20px; padding:22px 22px; margin-bottom:22px; color:#fff; box-shadow:0 14px 34px rgba(43,35,68,.12); }
+.hero.up { background:linear-gradient(120deg,#2FB872,#1F9D63); }
+.hero.degraded { background:linear-gradient(120deg,#F2B33D,#E08E0B); }
+.hero.down { background:linear-gradient(120deg,#EF5B5F,#C9353A); }
+.hero.unknown { background:linear-gradient(120deg,#8E86A6,#6B6480); }
+.hero h1 { font-size:22px; font-weight:900; letter-spacing:-.4px; }
+.hero p { font-size:13.5px; opacity:.92; margin-top:4px; }
+.card { background:var(--card); backdrop-filter:blur(8px); border:1px solid var(--line); border-radius:18px; padding:6px 18px; margin-bottom:22px; box-shadow:0 8px 26px rgba(43,35,68,.06); }
+h2 { font-size:12px; font-weight:900; letter-spacing:1.4px; text-transform:uppercase; color:var(--deep); margin:0 0 10px 4px; }
+.comp { padding:15px 0; border-bottom:1px solid var(--line); }
+.comp:last-child { border-bottom:0; }
+.top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.name { font-weight:800; font-size:15px; }
+.pill { font-size:12px; font-weight:800; padding:3px 10px; border-radius:999px; white-space:nowrap; }
+.pill.up { background:rgba(47,184,114,.14); color:#1B8A55; }
+.pill.degraded { background:rgba(233,162,27,.16); color:#A66C00; }
+.pill.down { background:rgba(229,72,77,.14); color:#B4262B; }
+.pill.unknown { background:rgba(43,35,68,.07); color:var(--mut); }
+.bars { display:flex; gap:2px; height:30px; margin:10px 0 6px; }
+.bars i { flex:1 1 0; border-radius:2px; background:var(--none); min-width:2px; }
+.bars i.up { background:var(--up); } .bars i.degraded { background:var(--deg); } .bars i.down { background:var(--down); }
+.legend { display:flex; justify-content:space-between; font-size:11.5px; color:var(--dim); font-weight:700; }
+.inc { padding:14px 0; border-bottom:1px solid var(--line); }
+.inc:last-child { border-bottom:0; }
+.inc b { font-size:14.5px; }
+.inc .when { font-size:12.5px; color:var(--mut); margin-top:2px; }
+.inc .note { font-size:14px; margin-top:6px; line-height:1.5; }
+.empty { color:var(--mut); font-size:14px; padding:14px 0; }
+footer { text-align:center; color:var(--dim); font-size:12.5px; line-height:1.7; }
+footer a { color:var(--deep); font-weight:800; text-decoration:none; }
+@media (max-width:520px) { .bars i:nth-child(-n+30) { display:none; } .legend .d90 { display:none; } .legend .d60 { display:inline !important; } }
+.legend .d60 { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="https://brightsidestreams.com" id="home">
+      <!-- the gold studio mic: our mark -->
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD166"/><stop offset="1" stop-color="#F4A623"/></linearGradient></defs>
+        <rect x="2" y="2" width="60" height="60" rx="15" fill="#120E08"/>
+        <rect x="23" y="9" width="18" height="29" rx="9" fill="url(#g)"/>
+        <rect x="27.5" y="17" width="9" height="2.4" rx="1.2" fill="#120E08"/>
+        <rect x="27.5" y="22" width="9" height="2.4" rx="1.2" fill="#120E08"/>
+        <rect x="27.5" y="27" width="9" height="2.4" rx="1.2" fill="#120E08"/>
+        <path d="M16 31 a16 15 0 0 0 32 0" fill="none" stroke="url(#g)" stroke-width="3.4" stroke-linecap="round"/>
+        <rect x="30.3" y="45" width="3.4" height="7" fill="url(#g)"/>
+        <rect x="21" y="51.5" width="22" height="3.6" rx="1.8" fill="url(#g)"/>
+      </svg>
+      <div><b>BrightSide Streams</b><span id="t-status">Status</span></div>
+    </a>
+    <nav class="lang" aria-label="Language"><a href="?lang=en" id="l-en">EN</a><a href="?lang=es" id="l-es">ES</a></nav>
+  </header>
+
+  <div class="hero unknown" id="hero"><h1 id="heroT">Checking</h1><p id="heroP"></p></div>
+
+  <h2 id="t-parts">Parts of BrightSide</h2>
+  <div class="card" id="comps"></div>
+
+  <h2 id="t-inc">Incidents</h2>
+  <div class="card" id="incs"></div>
+
+  <footer>
+    <div id="updated"></div>
+    <div id="t-every">Checked every 5 minutes, from our servers and from a separate monitor outside them.</div>
+    <div><a href="https://brightsidestreams.com/studio" id="t-open">Open the studio</a></div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var pick = (q.get('lang') || '').toLowerCase();
+  var ES = pick ? pick.indexOf('es') === 0 : /^es/i.test(navigator.language || '');
+  var L = ES ? 'es' : 'en';
+  var W = {
+    en: { status: 'Status', parts: 'Parts of BrightSide', inc: 'Incidents', checking: 'Checking',
+      up: 'Working', degraded: 'Slow', down: 'Down', unknown: 'Not checked yet',
+      heroUp: 'Everything is working', heroDeg: 'Some parts are slow', heroDown: 'Some parts are down', heroUnknown: 'Checking',
+      heroUpP: 'Record, go live, edit and post as usual.', heroDegP: 'You can keep working; some things may take longer.', heroDownP: 'We know and we are on it. This page updates by itself.',
+      ago: '90 days ago', ago60: '60 days ago', today: 'Today', uptime: 'up', noInc: 'No incidents in the last 90 days.', now: 'now',
+      updated: 'Updated', every: 'Checked every 5 minutes, from our servers and from a separate monitor outside them.', open: 'Open the studio',
+      fail: 'We could not load the status just now. Try again in a minute.', noData: 'no checks', slow: 'Slow', downW: 'Down' },
+    es: { status: 'Estado', parts: 'Partes de BrightSide', inc: 'Incidentes', checking: 'Comprobando',
+      up: 'Funciona', degraded: 'Lento', down: 'Caído', unknown: 'Aún sin comprobar',
+      heroUp: 'Todo funciona', heroDeg: 'Algunas partes van lentas', heroDown: 'Algunas partes están caídas', heroUnknown: 'Comprobando',
+      heroUpP: 'Graba, transmite, edita y publica como siempre.', heroDegP: 'Puedes seguir trabajando; algunas cosas pueden tardar más.', heroDownP: 'Lo sabemos y estamos en ello. Esta página se actualiza sola.',
+      ago: 'hace 90 días', ago60: 'hace 60 días', today: 'Hoy', uptime: 'en línea', noInc: 'Sin incidentes en los últimos 90 días.', now: 'ahora',
+      updated: 'Actualizado', every: 'Se comprueba cada 5 minutos, desde nuestros servidores y desde un monitor aparte.', open: 'Abrir el estudio',
+      fail: 'No pudimos cargar el estado ahora. Inténtalo en un minuto.', noData: 'sin datos', slow: 'Lento', downW: 'Caído' },
+  }[L];
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var STATES = { up: 1, degraded: 1, down: 1, unknown: 1 };
+  var st = function (s) { return STATES[s] ? s : 'unknown'; };
+  var when = function (iso) { var t = Date.parse(iso); return t ? new Date(t).toLocaleString(ES ? 'es' : 'en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; };
+  var day = function (d) { var t = Date.parse(d + 'T12:00:00Z'); return t ? new Date(t).toLocaleDateString(ES ? 'es' : 'en', { month: 'short', day: 'numeric' }) : d; };
+  document.documentElement.lang = L;
+  $('l-' + L).className = 'on';
+  $('t-status').textContent = W.status; $('t-parts').textContent = W.parts; $('t-inc').textContent = W.inc;
+  $('t-every').textContent = W.every; $('t-open').textContent = W.open; $('heroT').textContent = W.checking;
+  if (ES) { $('t-open').href = 'https://brightsidestreams.com/studio?lang=es'; }
+
+  function draw(j) {
+    var o = st(j.overall);
+    $('hero').className = 'hero ' + o;
+    $('heroT').textContent = { up: W.heroUp, degraded: W.heroDeg, down: W.heroDown, unknown: W.heroUnknown }[o];
+    $('heroP').textContent = { up: W.heroUpP, degraded: W.heroDegP, down: W.heroDownP, unknown: '' }[o];
+    $('comps').innerHTML = (j.components || []).map(function (c) {
+      var s = st(c.state);
+      var bars = (c.bars || []).map(function (b) {
+        var bs = b.s === 'up' || b.s === 'degraded' || b.s === 'down' ? b.s : '';
+        var tip = day(b.d) + ': ' + (b.p == null ? W.noData : b.p + '% ' + W.uptime);
+        return '<i class="' + bs + '" title="' + esc(tip) + '"></i>';
+      }).join('');
+      var up = c.uptime90 == null ? '' : c.uptime90 + '% ' + W.uptime;
+      return '<div class="comp"><div class="top"><span class="name">' + esc(c.name && c.name[L] || c.id) + '</span>'
+        + '<span class="pill ' + s + '">' + esc(W[s]) + '</span></div>'
+        + '<div class="bars">' + bars + '</div>'
+        + '<div class="legend"><span class="d90">' + esc(W.ago) + '</span><span class="d60">' + esc(W.ago60) + '</span><span>' + esc(up) + '</span><span>' + esc(W.today) + '</span></div></div>';
+    }).join('');
+    var inc = j.incidents || [];
+    $('incs').innerHTML = inc.length ? inc.map(function (i) {
+      return '<div class="inc"><b>' + esc(i.name && i.name[L] || i.comp) + ': ' + esc(i.state === 'down' ? W.downW : W.slow) + '</b>'
+        + '<div class="when">' + esc(when(i.from)) + ' &ndash; ' + esc(i.to ? when(i.to) : W.now) + '</div>'
+        + '<div class="note">' + esc(i.note && i.note[L] || '') + '</div></div>';
+    }).join('') : '<div class="empty">' + esc(W.noInc) + '</div>';
+    $('updated').textContent = j.updated ? W.updated + ' ' + when(j.updated) : '';
+  }
+  function load() {
+    fetch('status.json', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
+      .then(draw).catch(function () { $('heroP').textContent = W.fail; });
+  }
+  load();
+  setInterval(load, 60000);
+})();
+</script>
+</body>
+</html>
