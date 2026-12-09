@@ -1,0 +1,79 @@
+# THE INDEPENDENT STATUS MONITOR (9 Dec 2026). A server cannot report its own outage, so every 5 minutes this checks
+# our public pages and our server's own /status.json from outside, adds the round to a JSON history kept on the
+# `status-history` branch (one commit, force-pushed, so the repo never grows), and publishes the status page to
+# GitHub Pages. See status-monitor/monitor.mjs.
+#
+# NO SECRETS: only the built-in GITHUB_TOKEN (to push the history branch and deploy Pages). It reads public addresses
+# only, and what it publishes holds component names, states and times: no host, no error, no latency.
+#
+# Scheduled runs only start from the DEFAULT branch, so this begins once it is merged to main. Settings needed once:
+# Settings > Pages > Build and deployment > Source: GitHub Actions; Settings > Actions > General > Allow all actions
+# (or allow actions/checkout, actions/setup-node, actions/configure-pages, actions/upload-pages-artifact,
+# actions/deploy-pages) and Workflow permissions: Read and write.
+name: Status monitor
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write     # the status-history branch
+  pages: write        # publish the page
+  id-token: write     # deploy-pages proves the run is this repo's
+
+concurrency:
+  group: status-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            statusChecks.mjs
+            statusBook.mjs
+            status-monitor
+            static/status.html
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Bring the last history
+        run: |
+          mkdir -p site
+          if git fetch --depth=1 origin status-history 2>/dev/null; then
+            git show FETCH_HEAD:history.json > site/history.json || rm -f site/history.json
+          fi
+
+      - name: Check from outside
+        env:
+          STATUS_BASE: https://brightsidestreams.com
+          STATUS_EDITOR: https://brightside-editor-production.up.railway.app
+        run: node status-monitor/monitor.mjs site
+
+      - name: Keep the history
+        run: |
+          git config user.name "status-monitor"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          blob=$(git hash-object -w site/history.json)
+          tree=$(printf '100644 blob %s\thistory.json\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" -m "status history $(date -u +%Y-%m-%dT%H:%M:%SZ)")
+          git push -f origin "$commit:refs/heads/status-history"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
